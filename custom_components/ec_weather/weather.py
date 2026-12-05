@@ -122,8 +122,16 @@ class ECWeather(WEonGListenerMixin, CoordinatorEntity[ECWeatherCoordinator], Wea
 
         forecasts: list[Forecast] = []
         for item in daily:
+            # HA requires an RFC 3339 timestamp, not a localized period label.
+            date_value = item.get("date")
+            forecast_date = (
+                dt_util.parse_date(date_value) if isinstance(date_value, str) else None
+            )
+            if forecast_date is None:
+                continue
+            forecast_time = dt_util.as_utc(dt_util.start_of_local_day(forecast_date))
             forecast: Forecast = {
-                "datetime": item.get("period", ""),
+                "datetime": forecast_time.isoformat(),
                 "condition": icon_code_to_condition(item.get("icon_code")),
                 "temperature": item.get("temp_high"),
                 "templow": item.get("temp_low"),
