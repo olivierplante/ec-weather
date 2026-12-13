@@ -277,7 +277,7 @@ class TestWeatherEntitySteps:
     @freeze_time("2026-07-14T12:00:00Z")
     async def test_daily_forecast_pop_is_stepped(self, hass: HomeAssistant):
         daily = [{
-            "period": "2026-07-14", "date": "2026-07-14",
+            "period": "Tuesday", "date": "2026-07-14",
             "temp_high": 24, "temp_low": 12,
             "icon_code": 1, "icon_code_night": 30,
         }]
