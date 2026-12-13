@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from .const import CONF_CITY_CODE, CONF_CITY_NAME, CONF_LANGUAGE, DEFAULT_LANGUAGE, DOMAIN
 from .coordinator import ECWeatherCoordinator, ECWEonGCoordinator, WEonGListenerMixin
@@ -122,8 +122,15 @@ class ECWeather(WEonGListenerMixin, CoordinatorEntity[ECWeatherCoordinator], Wea
 
         forecasts: list[Forecast] = []
         for item in daily:
+            # HA needs an ISO timestamp here. "period" is EC's display name
+            # ("Tonight", "Sunday"), which the daily forecast card can't parse.
+            # A row without a date can't be placed on a calendar, so skip it.
+            try:
+                day = date.fromisoformat(item.get("date") or "")
+            except ValueError:
+                continue
             forecast: Forecast = {
-                "datetime": item.get("period", ""),
+                "datetime": dt_util.start_of_local_day(day).isoformat(),
                 "condition": icon_code_to_condition(item.get("icon_code")),
                 "temperature": item.get("temp_high"),
                 "templow": item.get("temp_low"),

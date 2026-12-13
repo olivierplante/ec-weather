@@ -7,6 +7,11 @@ added to merge/transform functions are not propagated through the weather entity
 from __future__ import annotations
 
 import inspect
+from datetime import date
+from unittest.mock import MagicMock
+
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from ec_weather.transforms import merge_weong_into_daily, build_unified_hourly
 from ec_weather.weather import ECWeather
@@ -72,4 +77,57 @@ class TestWeatherEntityForecastMerge:
         source = inspect.getsource(ECWeather.async_forecast_daily)
         assert "lang=" in source or "self._language" in source, (
             "async_forecast_daily must pass language to merge_weong_into_daily"
+        )
+
+
+def _coordinators(daily):
+    weather = MagicMock()
+    weather.last_update_success = True
+    weather.data = {"daily": daily, "hourly": [], "updated": "2026-12-13T03:00:00Z"}
+    weong = MagicMock()
+    weong.data = None
+    return weather, weong
+
+
+class TestDailyForecastDatetime:
+    """The daily forecast's datetime must be an ISO timestamp, not EC's period name.
+
+    EC names its periods "Tonight", "Sunday", ... HA's daily forecast card and
+    weather.get_forecasts consumers parse `datetime` as a timestamp, so a period
+    name renders as an invalid date.
+    """
+
+    async def test_datetime_is_start_of_local_day_for_item_date(
+        self, hass: HomeAssistant
+    ) -> None:
+        daily = [
+            {"period": "Tonight", "date": "2026-12-12",
+             "temp_low": -11, "icon_code_night": 31},
+            {"period": "Sunday", "date": "2026-12-13",
+             "temp_high": 1, "temp_low": -7, "icon_code": 2},
+        ]
+        entity = ECWeather(*_coordinators(daily), "ab-52", "Test", "en")
+
+        forecast = await entity.async_forecast_daily()
+
+        assert [f["datetime"] for f in forecast] == [
+            dt_util.start_of_local_day(date(2026, 12, 12)).isoformat(),
+            dt_util.start_of_local_day(date(2026, 12, 13)).isoformat(),
+        ]
+        for f in forecast:
+            assert dt_util.parse_datetime(f["datetime"]) is not None
+
+    async def test_row_without_date_is_skipped(self, hass: HomeAssistant) -> None:
+        daily = [
+            {"period": "Sunday", "temp_high": 1, "temp_low": -7, "icon_code": 2},
+            {"period": "Monday", "date": "2026-12-14",
+             "temp_high": 6, "temp_low": -1, "icon_code": 0},
+        ]
+        entity = ECWeather(*_coordinators(daily), "ab-52", "Test", "en")
+
+        forecast = await entity.async_forecast_daily()
+
+        assert len(forecast) == 1
+        assert forecast[0]["datetime"] == (
+            dt_util.start_of_local_day(date(2026, 12, 14)).isoformat()
         )
